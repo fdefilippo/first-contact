@@ -1,3 +1,13 @@
+first-contact (1.0.6) unstable; urgency=medium
+
+  * I messaggi con firma DKIM, DKIM2 o ARC mantengono corpo e oggetto
+    per impostazione predefinita e ricevono il consueto header tecnico.
+  * La nuova opzione force_on_dkim_or_arc consente di forzare l'avviso.
+  * Aggiornati doctor, simulate, documentazione e test di regressione.
+  * Aggiornate le GitHub Actions per compilazione e rilascio dei pacchetti.
+
+ -- Francesco Defilippo <francesco@defilippo.org>  Tue, 01 Dec 2026 20:32:31 +0100
+
 first-contact (1.0.5) unstable; urgency=medium
 
   * La disinstallazione rimuove il milter anche dalle liste Postfix con

@@ -6,7 +6,7 @@
 %{!?_tmpfilesdir:%global _tmpfilesdir %{_prefix}/lib/tmpfiles.d}
 
 Name:           first-contact
-Version:        1.0.5
+Version:        1.0.6
 Release:        1%{?dist}
 Summary:        Milter Postfix che segnala il primo messaggio da un mittente
 
@@ -101,6 +101,11 @@ fi
 %{_mandir}/man8/first-contact.8*
 
 %changelog
+* Tue Dec 01 2026 Francesco Defilippo <francesco@defilippo.org> - 1.0.6-1
+- Mantiene corpo e oggetto dei messaggi con firma DKIM, DKIM2 o ARC.
+- Aggiunge force_on_dkim_or_arc per forzare l'avviso visibile.
+- Aggiornate la simulazione, la documentazione e le GitHub Actions.
+
 * Tue Nov 24 2026 Francesco Defilippo <francesco@defilippo.org> - 1.0.5-1
 - La disinstallazione gestisce le liste Postfix con virgole, preservando
   ordine e opzioni degli altri milter.
