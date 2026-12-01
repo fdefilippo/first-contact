@@ -9,7 +9,7 @@ un problema del milter non deve mai fermare la posta.
 import logging
 from typing import List, Optional
 
-from .banner import BannerError, build_banner_body, is_protected
+from .banner import TRANSPORT_SIGNATURE_HEADERS, BannerError, build_banner_body, is_protected
 from .engine import Decider, MessageContext
 
 
@@ -60,6 +60,7 @@ def build_milter_class(milter_mod, decider: Decider, logger: logging.Logger):
             self.content_transfer_encoding: Optional[str] = None
             self.content_disposition: Optional[str] = None
             self.mime_version: Optional[str] = None
+            self.has_transport_signature = False
             self._headers_seen = set()
             self._warned_limit = False
             self._body_chunks: List[bytes] = []
@@ -112,6 +113,9 @@ def build_milter_class(milter_mod, decider: Decider, logger: logging.Logger):
 
         def header(self, name, value):
             key = (name or "").lower()
+            if key in TRANSPORT_SIGNATURE_HEADERS:
+                self.has_transport_signature = True
+                return cont
             if key in self._headers_seen:
                 return cont
             if key in (
@@ -174,6 +178,7 @@ def build_milter_class(milter_mod, decider: Decider, logger: logging.Logger):
                     client_name=self.client_name or self._macro("{client_name}"),
                     helo=self.helo_name or self._macro("{helo_name}"),
                     auth_authen=self.auth_authen or self._macro("{auth_authen}"),
+                    has_transport_signature=self.has_transport_signature,
                 )
                 decision = decider.decide(ctx)
                 for header_name, value in decision.headers:

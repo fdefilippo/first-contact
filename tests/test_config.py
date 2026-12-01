@@ -21,6 +21,7 @@ class DefaultsTest(unittest.TestCase):
         self.assertEqual(config.subject_tag, "")
         self.assertEqual(config.max_body_bytes, 20971520)
         self.assertTrue(config.skip_signed)
+        self.assertFalse(config.force_on_dkim_or_arc)
         self.assertTrue(config.html_box)
         self.assertIsNone(config.whitelist_file)
         self.assertEqual(config.dormant_days, 90)
@@ -37,6 +38,7 @@ class DefaultsTest(unittest.TestCase):
             {"banner": {"max_body_bytes": "-1"}},
             {"banner": {"subject_tag": "prima\nseconda"}},
             {"banner": {"skip_signed": "forse"}},
+            {"banner": {"force_on_dkim_or_arc": "forse"}},
             {"banner": {"html_box": "forse"}},
         ]
         for overrides in cases:

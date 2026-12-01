@@ -335,6 +335,7 @@ invece si ricarica da sola (vedi paragrafo 6).
 | `[banner] subject_tag` | vuoto | prefisso per l'oggetto (usato con `subject`/`both`) |
 | `[banner] max_body_bytes` | `20971520` | oltre questa dimensione il corpo non viene riscritto (0 = nessun limite) |
 | `[banner] skip_signed` | `true` | non toccare `multipart/signed` e `multipart/encrypted` |
+| `[banner] force_on_dkim_or_arc` | `false` | applica la modalita' di avviso scelta anche ai messaggi con firma DKIM, DKIM2 o ARC |
 | `[banner] html_box` | `true` | box HTML giallo/nero con bordo tratteggiato; `false` = solo testo |
 | `[whitelist] senders` | vuoto | indirizzi/domini esclusi, separati da virgola |
 | `[whitelist] networks` | vuoto | reti o IP del client esclusi, separati da virgola |
@@ -473,26 +474,24 @@ Se si usa `retention_days`, tenerlo maggiore di `dormant_days`: altrimenti il
 pruning cancella lo storico prima che la regola possa scattare (`doctor`
 segnala il caso).
 
-Scelte di sicurezza:
+### Firme DKIM e ARC
 
-### DKIM: compromesso da conoscere
+Quando il messaggio ha un campo `DKIM-Signature`, `DKIM2-Signature`,
+`ARC-Message-Signature` o `ARC-Seal`, First Contact aggiunge per impostazione
+predefinita solo l'header tecnico e lascia intatti corpo e oggetto. Il milter
+rileva la presenza dei campi ricevuti dall'MTA. Le firme aggiunte in parallelo
+da un altro milter sono fuori dalla portata di questo controllo. La verifica
+delle firme spetta all'MTA.
 
-Riscrivere il corpo **invalida le firme DKIM del mittente** per quel
-messaggio: qualunque modifica cambia l'hash del corpo, non c'e' modo di
-aggiungere un banner mantenendole valide. Conseguenze pratiche:
+Impostare `[banner] force_on_dkim_or_arc = true` per applicare a questi
+messaggi la modalita' di avviso scelta. Il banner puo' invalidare le firme
+originali, cosi' come il prefisso se l'oggetto e' firmato. L'opzione
+`[banner] skip_signed` controlla la protezione del contenuto MIME firmato o
+cifrato.
 
-* i controlli DKIM fatti **dopo** il nostro milter (es. un filtro antispam
-  successivo) vedranno la firma del mittente come non valida;
-* se anche `opendkim` sul server **firma** la posta (`Mode s` o `sv` in
-  `/etc/opendkim.conf`), va messo **dopo** first-contact in `smtpd_milters`,
-  cosi' la firma locale copre anche il banner:
-  ```
-  smtpd_milters = inet:127.0.0.1:11332 unix:/first-contact/milter.sock unix:/opendkim/opendkim.sock
-  ```
-  Con `Mode v` (sola verifica, default di OpenDKIM) l'ordine non ha effetti.
-* con `[banner] mode = off` il corpo non viene toccato e le firme restano
-  valide: e' la scelta da fare se il DKIM in transito e' piu' importante
-  dell'avviso visibile.
+Un firmatario locale puo' firmare il messaggio modificato se riceve il corpo
+riscritto. Su Postfix, per esempio, mettere OpenDKIM in modalita' firma dopo
+First Contact in `smtpd_milters` fa si' che la firma locale copra il banner.
 
 ## 6. Whitelist: mittenti e reti esclusi
 
@@ -645,8 +644,8 @@ assenza).
    `key_source = envelope` e' difficile da alterare nel contenuto, ma un
    mittente puo' comunque usare indirizzi sempre diversi per non risultare
    "nuovo". Il database non e' un sistema antispam, e' un promemoria.
-4. **DKIM**: con il banner attivo le firme del mittente risultano non valide
-   (paragrafo 5). Con `mode = off` il problema non esiste.
+4. **DKIM e ARC** richiedono `force_on_dkim_or_arc` per l'avviso visibile sui
+   messaggi con firma (paragrafo 5).
 5. **Messaggi firmati/cifrati**: non vengono riscritti (ne' corpo ne'
    oggetto); ricevono solo l'header.
 6. **Database vuoto al primo avvio**: usare `observe_only` per il rodaggio

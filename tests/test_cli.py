@@ -80,5 +80,33 @@ class DiagnosticStoreTest(unittest.TestCase):
             self.assertEqual(store.lookup("a@x.it", "b@y.it")["messages"], 1)
 
 
+class SimulateTest(unittest.TestCase):
+    def test_signed_message_preview_respects_force_option(self):
+        with tempfile.TemporaryDirectory(prefix="first-contact-simulate-") as directory:
+            eml = os.path.join(directory, "signed.eml")
+            config = os.path.join(directory, "config.ini")
+            with open(eml, "wb") as handle:
+                handle.write(
+                    b"From: a@example.com\r\nSubject: Test\r\n"
+                    b"ARC-Message-Signature: i=1; d=example.com; b=fixture\r\n\r\nText\r\n"
+                )
+            for enabled in (False, True):
+                with self.subTest(force_on_dkim_or_arc=enabled):
+                    with open(config, "w") as handle:
+                        handle.write("[banner]\nmode = both\nsubject_tag = [PRIMO]\n")
+                        if enabled:
+                            handle.write("force_on_dkim_or_arc = true\n")
+                    stdout = io.StringIO()
+                    with contextlib.redirect_stdout(stdout):
+                        result = main(["simulate", "--config", config, "--eml", eml,
+                                       "--recipient", "b@example.net"])
+                    self.assertEqual(result, 0)
+                    output = stdout.getvalue()
+                    self.assertIn("X-First-Contact:", output)
+                    self.assertEqual("[PRIMO] <oggetto originale>" in output, enabled)
+                    self.assertEqual("parti testuali modificate: 1" in output, enabled)
+                    self.assertEqual("firma DKIM/ARC presente" in output, not enabled)
+
+
 if __name__ == "__main__":
     unittest.main()

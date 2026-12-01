@@ -34,6 +34,8 @@ DEFAULTS = {
         "max_body_bytes": "20971520",
         # non toccare multipart/signed e multipart/encrypted
         "skip_signed": "true",
+        # consenti avvisi visibili sui messaggi con firma DKIM o ARC
+        "force_on_dkim_or_arc": "false",
         # box HTML con sfondo giallo e bordo tratteggiato; false = solo testo
         "html_box": "true",
     },
@@ -231,6 +233,10 @@ class Config:
         return self.get_bool("banner", "skip_signed")
 
     @property
+    def force_on_dkim_or_arc(self) -> bool:
+        return self.get_bool("banner", "force_on_dkim_or_arc")
+
+    @property
     def html_box(self) -> bool:
         return self.get_bool("banner", "html_box")
 
@@ -287,6 +293,7 @@ class Config:
             raise ConfigError("[logging] level: livello non riconosciuto: %r" % level)
         self.trusted_networks  # noqa: B018
         self.skip_signed  # noqa: B018
+        self.force_on_dkim_or_arc  # noqa: B018
         self.html_box  # noqa: B018
 
     # -- costruttori ------------------------------------------------------

@@ -277,18 +277,24 @@ class MilterTest(unittest.TestCase):
         milter.hello("mail.example.com")
 
         milter.added = []
+        milter.replace_calls = 0
         milter.envfrom("<mario@example.com>")
         milter.envrcpt("<anna@example.it>")
         milter.header("From", "Mario <mario@example.com>")
+        milter.header("DKIM-Signature", "v=1; d=example.com; b=fixture")
+        milter.body(b"Signed body\n")
         milter.eom()
         self.assertEqual(len(milter.added), 1)
+        self.assertEqual(milter.replace_calls, 0)
 
         milter.added = []
         milter.envfrom("<altro@example.com>")
         milter.envrcpt("<bruno@example.it>")
         milter.header("From", "Altro <altro@example.com>")
+        milter.body(b"Unsigned body\n")
         milter.eom()
         self.assertEqual(len(milter.added), 1)
+        self.assertEqual(milter.replace_calls, 1)
         value = milter.added[0][1]
         self.assertIn("sender=altro@example.com", value)
         self.assertIn("recipient=bruno@example.it", value)
@@ -416,6 +422,36 @@ class MilterTest(unittest.TestCase):
         self.deliver(milter, headers=headers)
         self.assertIn(("Subject", "[PRIMO]", -1), milter.added)
 
+    def test_transport_signatures_suppress_banner_and_subject_by_default(self):
+        decider, store = self.make({"banner": {"mode": "both", "subject_tag": "[PRIMO]"}})
+        milter = build_milter_class(self.module, decider, self.logger)()
+        for signature in ("dKim-Signature", "DKIM2-Signature", "ARC-Message-Signature", "ARC-Seal"):
+            with self.subTest(signature=signature):
+                recipient = "%s@example.it" % signature.lower()
+                result = self.deliver(
+                    milter, recipients=(recipient,), body=b"Original\r\n",
+                    headers=[("Subject", "ciao"), (signature, "d=example.com; b=fixture")],
+                )
+                self.assertEqual(result, self.module.CONTINUE)
+                self.assertEqual([name for name, _, _ in milter.added], ["X-First-Contact"])
+                self.assertEqual(milter.replace_calls, 0)
+                self.assertEqual(milter.changed, [])
+                self.assertIsNotNone(store.lookup("mario@example.com", recipient))
+
+    def test_transport_signed_warning_can_be_forced(self):
+        decider, _ = self.make({"banner": {
+            "mode": "both", "subject_tag": "[PRIMO]", "force_on_dkim_or_arc": "true",
+        }})
+        milter = build_milter_class(self.module, decider, self.logger)()
+        self.deliver(
+            milter, body=b"Original\r\n",
+            headers=[("Subject", "ciao"), ("DKIM-Signature", "v=1; d=example.com; b=fixture"),
+                     ("ARC-Message-Signature", "i=1; d=example.com; b=fixture")],
+        )
+        self.assertEqual([name for name, _, _ in milter.added], ["X-First-Contact"])
+        self.assertEqual(milter.replace_calls, 1)
+        self.assertEqual(milter.changed, [("Subject", 1, "[PRIMO] ciao")])
+
     def test_signed_message_is_not_rewritten(self):
         decider, _ = self.make()
         milter = build_milter_class(self.module, decider, self.logger)()
@@ -431,15 +467,16 @@ class MilterTest(unittest.TestCase):
         self.assertEqual(len(milter.added), 1)
 
     def test_signed_message_gets_no_subject_tag_either(self):
-        decider, _ = self.make(
-            {"banner": {"mode": "both", "subject_tag": "[PRIMO]"}}
-        )
+        decider, _ = self.make({"banner": {
+            "mode": "both", "subject_tag": "[PRIMO]", "force_on_dkim_or_arc": "true",
+        }})
         milter = build_milter_class(self.module, decider, self.logger)()
         headers = [
             ("From", "Mario <mario@example.com>"),
             ("Message-ID", "<abc@example.com>"),
             ("Subject", "ciao"),
             ("Content-Type", 'multipart/signed; boundary="firma"'),
+            ("DKIM-Signature", "v=1; d=example.com; b=fixture"),
         ]
         self.deliver(milter, headers=headers, body=b"--firma--\n")
         self.assertEqual(milter.replace_calls, 0)

@@ -34,6 +34,7 @@ class MessageContext(object):
         auth_authen: Optional[str] = None,
         received_at: Optional[float] = None,
         multiple_recipients: bool = False,
+        has_transport_signature: bool = False,
     ) -> None:
         self.sender = sender
         self.recipients = recipients if recipients is not None else []
@@ -45,6 +46,7 @@ class MessageContext(object):
         self.helo = helo
         self.auth_authen = auth_authen
         self.received_at = received_at
+        self.has_transport_signature = has_transport_signature
         # Include recipients beyond the processing cap in the privacy decision.
         self.multiple_recipients = multiple_recipients or len(self.recipients) > 1
 
@@ -73,6 +75,7 @@ class Decision(object):
         self.warning = warning
         # prefisso da mettere nell'oggetto, se previsto
         self.subject_tag = subject_tag
+        self.warning_suppressed_by_signature = False
 
 
 class Decider:
@@ -217,6 +220,12 @@ class Decider:
     ) -> None:
         """Prepara banner e prefisso oggetto secondo [banner] mode."""
         mode = self.config.banner_mode
+        if mode == "off":
+            return
+        if ctx.has_transport_signature and not self.config.force_on_dkim_or_arc:
+            decision.warning_suppressed_by_signature = True
+            self.log.debug("firma DKIM/ARC presente, resta il solo header tecnico")
+            return
         if mode in ("subject", "both") and self.config.subject_tag:
             decision.subject_tag = self.config.subject_tag
         if mode not in ("body", "both"):

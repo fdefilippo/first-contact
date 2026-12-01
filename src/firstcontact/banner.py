@@ -38,6 +38,9 @@ DEFAULT_RESUMED_WARNING = (
 )
 
 PROTECTED_TYPES = ("multipart/signed", "multipart/encrypted", "application/pkcs7-mime")
+TRANSPORT_SIGNATURE_HEADERS = frozenset((
+    "dkim-signature", "dkim2-signature", "arc-message-signature", "arc-seal",
+))
 
 _CTRL_RE = re.compile(r"[\x00-\x1f\x7f]")
 _BODY_TAG_RE = re.compile(rb"<body\b[^>]*>", re.IGNORECASE)

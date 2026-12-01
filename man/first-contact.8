@@ -166,11 +166,12 @@ The body banner is inserted into existing
 .B text/plain
 and
 .B text/html
-parts; it does not create attachments.
-It invalidates the sender's DKIM signatures for the modified message.
-Use
-.B [banner] mode = off
-to leave the body untouched.
+parts.
+Messages carrying a DKIM, DKIM2 or ARC signature receive only the technical
+header by default. Set
+.B [banner] force_on_dkim_or_arc = true
+to apply the visible warning mode to signed messages. The banner or subject
+prefix can invalidate the original signatures.
 .PP
 Messages that are
 .B multipart/signed

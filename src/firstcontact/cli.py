@@ -16,7 +16,7 @@ import time
 from typing import List, Optional, Tuple
 
 from . import __version__
-from .banner import BannerError, build_banner_body, preview
+from .banner import TRANSPORT_SIGNATURE_HEADERS, BannerError, build_banner_body, preview
 from .config import Config, ConfigError
 from .engine import Decider, MessageContext
 from .headers import join_headers
@@ -319,6 +319,7 @@ def cmd_simulate(args) -> int:
         raw_body = None
         content_type = content_transfer_encoding = None
         content_disposition = None
+        has_transport_signature = False
         sender = args.sender
         if args.eml:
             with open(args.eml, "rb") as handle:
@@ -330,6 +331,7 @@ def cmd_simulate(args) -> int:
             content_type = message.get("Content-Type")
             content_transfer_encoding = message.get("Content-Transfer-Encoding")
             content_disposition = message.get("Content-Disposition")
+            has_transport_signature = any(name in message for name in TRANSPORT_SIGNATURE_HEADERS)
             raw_body = _split_body(raw)
             if not sender:
                 sender = from_header_address(from_header)
@@ -356,6 +358,7 @@ def cmd_simulate(args) -> int:
                 client_addr=args.client,
                 helo=args.helo,
                 received_at=None,
+                has_transport_signature=has_transport_signature,
             )
         )
         print("socket         : %s" % config.socket)
@@ -403,6 +406,9 @@ def cmd_simulate(args) -> int:
 def _print_visible_warning(decision, config, raw_body, content_type, cte,
                            content_disposition=None) -> None:
     """Mostra cosa vedrebbe l'utente (banner e/o oggetto)."""
+    if decision.warning_suppressed_by_signature:
+        print("avviso visibile: firma DKIM/ARC presente, resta il solo header")
+        return
     if decision.subject_tag:
         print("oggetto        : %s <oggetto originale>" % decision.subject_tag)
     if not decision.warning:
@@ -547,18 +553,19 @@ def cmd_doctor(args) -> int:
             "both": "banner nel corpo e prefisso nell'oggetto",
         }[mode]
         _report("OK", "avviso visibile attivo: %s" % where)
+        if config.force_on_dkim_or_arc:
+            _report(
+                "WARN",
+                "force_on_dkim_or_arc=true: l'avviso visibile puo' invalidare le firme DKIM/ARC",
+            )
+        else:
+            _report("INFO", "firma DKIM/ARC presente: resta il solo header tecnico")
     if mode in ("subject", "both") and not config.subject_tag:
         _report(
             "WARN",
             "[banner] mode=%s ma subject_tag e' vuoto: l'oggetto non cambia" % mode,
         )
     if mode in ("body", "both"):
-        _report(
-            "INFO",
-            "il banner modifica le parti testuali del corpo: le firme DKIM "
-            "del mittente possono risultare non valide per questo messaggio (compromesso "
-            "accettato; usare [banner] mode = off per evitarle).",
-        )
         limit = config.max_body_bytes
         _report(
             "INFO",

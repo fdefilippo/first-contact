@@ -314,6 +314,7 @@ by itself instead (see section 5).
 | `[banner] subject_tag` | empty | subject prefix (used with `subject`/`both`) |
 | `[banner] max_body_bytes` | `20971520` | above this size the body is not rewritten (0 = no limit) |
 | `[banner] skip_signed` | `true` | do not touch `multipart/signed` and `multipart/encrypted` |
+| `[banner] force_on_dkim_or_arc` | `false` | apply the selected warning mode even when the message carries a DKIM, DKIM2 or ARC signature |
 | `[banner] html_box` | `true` | yellow/black HTML box with dashed border; `false` = text only |
 | `[whitelist] senders` | empty | excluded addresses/domains, comma-separated |
 | `[whitelist] networks` | empty | excluded client networks or IPs, comma-separated |
@@ -451,25 +452,24 @@ How it works:
 If you use `retention_days`, keep it greater than `dormant_days`: otherwise
 pruning deletes the history before the rule can fire (`doctor` reports this).
 
-### DKIM: a trade-off to know
+### DKIM and ARC signatures
 
-Rewriting the body **invalidates the sender's DKIM signatures** for that
-message: any change alters the body hash, and there is no way to add a banner
-while keeping them valid. Practical consequences:
+When a message carries a `DKIM-Signature`, `DKIM2-Signature`,
+`ARC-Message-Signature` or `ARC-Seal` field, First Contact adds only the
+technical header by default. It leaves the body and subject intact. The milter
+detects the presence of these fields as supplied by the MTA. A signature
+added in parallel by another milter is unavailable to this check. Signature
+verification belongs to the MTA.
 
-* DKIM checks performed **after** our milter (e.g. a later anti-spam filter)
-  will see the sender's signature as invalid;
-* if `opendkim` on the server also **signs** mail (`Mode s` or `sv` in
-  `/etc/opendkim.conf`), it must be placed **after** first-contact in
-  `smtpd_milters`, so the local signature covers the banner too:
-  ```
-  smtpd_milters = inet:127.0.0.1:11332 unix:/first-contact/milter.sock unix:/opendkim/opendkim.sock
-  ```
-  With `Mode v` (verification only, OpenDKIM's default) the order has no
-  effect.
-* with `[banner] mode = off` the body is untouched and signatures stay valid:
-  this is the right choice if in-transit DKIM matters more than the visible
-  warning.
+Set `[banner] force_on_dkim_or_arc = true` to apply the selected warning mode
+to these messages. A body banner can invalidate the original signatures, as
+can a subject prefix if the subject is signed. `[banner] skip_signed` still
+controls the separate protection for signed or encrypted MIME content.
+
+A local signer can sign the edited message if it runs after the edit and
+receives the resulting body. For example, on Postfix, put OpenDKIM in signing
+mode after First Contact in `smtpd_milters` so the local signature covers the
+banner.
 
 ## 5. Whitelist: excluded senders and networks
 
@@ -621,8 +621,8 @@ absence).
    `key_source = envelope` it is hard to alter in the content, but a sender
    can still use different addresses each time to avoid looking "new". The
    database is not an anti-spam system, it is a reminder.
-4. **DKIM**: with the banner enabled the sender's signatures are invalid
-   (section 4). With `mode = off` the problem does not exist.
+4. **DKIM and ARC** require explicit opt-in via `force_on_dkim_or_arc` for
+   visible warnings on messages that carry a signature (section 4).
 5. **Signed/encrypted messages**: not rewritten (neither body nor subject);
    they get the header only.
 6. **Empty database on first start**: use `observe_only` for the warm-up
